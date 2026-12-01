@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>点餐推荐智能体</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft Yahei", sans-serif;
+        }
+        body {
+            background-color: #f5f7fa;
+            padding: 30px 20px;
+        }
+        .container {
+            max-width: 720px;
+            margin: 0 auto;
+            background: #fff;
+            border-radius: 16px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 640px;
+        }
+        header {
+            padding: 18px 24px;
+            border-bottom: 1px solid #eee;
+        }
+        header h1 { font-size: 20px; color: #222; }
+        header p { font-size: 13px; color: #888; margin-top: 4px; }
+        .chat-box {
+            flex: 1;
+            padding: 20px 24px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .msg { max-width: 75%; display: flex; flex-direction: column; }
+        .msg.user { align-self: flex-end; align-items: flex-end; }
+        .msg.assistant { align-self: flex-start; align-items: flex-start; }
+        .bubble {
+            padding: 10px 14px;
+            border-radius: 12px;
+            font-size: 15px;
+            line-height: 1.7;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .msg.user .bubble { background: #2563eb; color: #fff; }
+        .msg.assistant .bubble { background: #f1f5f9; color: #1f2937; }
+        .msg.blocked .bubble { background: #fef2f2; color: #dc2626; }
+        .meta { font-size: 12px; color: #999; margin-top: 4px; }
+        .dish-card {
+            margin-top: 6px;
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            padding: 12px 14px;
+            background: #fff;
+            min-width: 240px;
+        }
+        .dish-card .row { margin: 6px 0; font-size: 14px; }
+        .dish-card .label { font-weight: bold; color: #334155; }
+        .input-bar {
+            display: flex;
+            gap: 10px;
+            padding: 16px 24px;
+            border-top: 1px solid #eee;
+        }
+        .input-bar input {
+            flex: 1;
+            padding: 12px 14px;
+            border: 1px solid #ddd;
+            border-radius: 10px;
+            font-size: 15px;
+            outline: none;
+        }
+        .input-bar input:focus { border-color: #2563eb; }
+        .input-bar button {
+            padding: 12px 22px;
+            background: #2563eb;
+            color: #fff;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 15px;
+        }
+        .input-bar button:hover { background: #1d4ed8; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🍽️ 点餐推荐智能体</h1>
+            <p>像聊天一样告诉我口味或想吃的类型，智能体结合偏好和历史记录推荐菜品。</p>
+        </header>
+
+        <div class="chat-box" id="chatBox"></div>
+
+        <div class="input-bar">
+            <input type="text" id="msgInput" placeholder="输入消息，例如：辣一点的 / 四川有什么好吃的 / 来碗汤" />
+            <button id="sendBtn">发送</button>
+        </div>
+    </div>
+
+    <script>
+        const chatBox = document.getElementById("chatBox");
+        const msgInput = document.getElementById("msgInput");
+        const sendBtn = document.getElementById("sendBtn");
+
+        // ============ 违禁词表 ============
+        const bannedWords = [
+            "赌博", "赌场", "彩票", "毒品", "海洛因", "冰毒", "大麻",
+            "色情", "卖淫", "嫖娼", "武器", "枪支", "炸药", "违禁药品",
+            "诈骗", "洗钱", "恐怖", "暴恐"
+        ];
+
+        // ============ 菜品库：带口味 / 地域 / 类型标签 ============
+        const dishPool = [
+            { category: "川菜", dish: "麻婆豆腐", reason: "麻辣鲜香，下饭入味，适合爱吃辣的口味", tags: ["辣", "川", "麻", "重口"] },
+            { category: "湘菜", dish: "剁椒鱼头", reason: "鲜辣开胃，湘菜标志性菜品，下饭适口", tags: ["辣", "湘", "鲜"] },
+            { category: "粤菜", dish: "白切鸡", reason: "清淡鲜嫩，广东经典名菜，原汁原味", tags: ["清淡", "鲜", "粤", "不辣"] },
+            { category: "汤羹", dish: "冬瓜排骨汤", reason: "温润补水，清热解腻，适合暖身", tags: ["汤", "炖", "清淡", "暖身"] },
+            { category: "鲁菜", dish: "葱烧海参", reason: "经典鲁菜，咸鲜醇厚，风味浓郁", tags: ["咸鲜", "鲁", "醇厚"] },
+            { category: "面食", dish: "兰州牛肉面", reason: "汤清味浓，饱腹舒适，受众广泛", tags: ["面", "主食", "汤"] },
+            { category: "甜点", dish: "双皮奶", reason: "香甜软糯，饭后甜品，口感顺滑", tags: ["甜", "甜点", "甜品"] },
+            { category: "凉菜", dish: "凉拌黄瓜", reason: "清爽开胃，解腻爽口，适合夏季", tags: ["清淡", "凉菜", "爽口"] }
+        ];
+
+        // 地域关键词 → 对应菜系标签
+        const regionMap = {
+            "四川": "川", "川菜": "川", "重庆": "川",
+            "湖南": "湘", "湘菜": "湘",
+            "广东": "粤", "粤菜": "粤", "广州": "粤",
+            "山东": "鲁", "鲁菜": "鲁"
+        };
+
+        // 对话上下文记忆
+        const history = [];          // 已推荐过的菜品
+        let lastFlavor = null;      // 上一轮口味偏好
+
+        function checkBanned(text) {
+            for (const word of bannedWords) {
+                if (text.includes(word)) return word;
+            }
+            return null;
+        }
+
+        // 解析用户意图：提取口味标签、地域、是否要推荐
+        function parseIntent(text) {
+            const tags = [];
+            let region = null;
+
+            if (/辣|麻|重口/.test(text)) tags.push("辣", "麻");
+            if (/清淡|鲜|不辣|爽口/.test(text)) tags.push("清淡", "鲜");
+            if (/汤|炖|羹|暖身/.test(text)) tags.push("汤");
+            if (/面|主食|饭|饱/.test(text)) tags.push("主食", "面");
+            if (/甜|甜点|甜品/.test(text)) tags.push("甜");
+            if (/凉菜|爽口/.test(text)) tags.push("凉菜");
+
+            for (const [key, tag] of Object.entries(regionMap)) {
+                if (text.includes(key)) { region = key; tags.push(tag); }
+            }
+
+            const wantRecommend = /(推荐|吃|菜|美食|菜品|饿|点餐|想吃|来个|来碗|来点|口味|辣|清淡|汤|面|甜|四川|广东|湖南|山东)/.test(text);
+            const isNext = /(再来|换一个|另外|其他|还有)/.test(text);
+
+            return { tags, region, wantRecommend, isNext };
+        }
+
+        // 按偏好打分选菜：偏好命中加分，重复推荐扣分
+        function pickDish(tags) {
+            let best = null;
+            let bestScore = -Infinity;
+
+            for (const dish of dishPool) {
+                let score = 0;
+                for (const tag of tags) {
+                    if (dish.tags.includes(tag)) score += 2;
+                }
+                if (tags.length === 0) score += 1;
+                if (history.includes(dish.dish)) score -= 10;
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = dish;
+                }
+            }
+            return best;
+        }
+
+        function addMessage(role, text, extra) {
+            const msg = document.createElement("div");
+            msg.className = "msg " + role;
+            const bubble = document.createElement("div");
+            bubble.className = "bubble";
+            bubble.textContent = text;
+            msg.appendChild(bubble);
+
+            const meta = document.createElement("div");
+            meta.className = "meta";
+            meta.textContent = role === "user" ? "我" : "智能体";
+            msg.appendChild(meta);
+
+            if (extra) msg.appendChild(extra);
+            chatBox.appendChild(msg);
+            chatBox.scrollTop = chatBox.scrollHeight;
+            return msg;
+        }
+
+        function buildDishCard(data) {
+            const card = document.createElement("div");
+            card.className = "dish-card";
+            card.innerHTML =
+                `<div class="row"><span class="label">菜系：</span>${data.category}</div>` +
+                `<div class="row"><span class="label">菜品：</span>${data.dish}</div>` +
+                `<div class="row"><span class="label">推荐理由：</span>${data.reason}</div>`;
+            return card;
+        }
+
+        function replyRecommend(intent) {
+            const dish = pickDish(intent.tags);
+
+            if (intent.tags.length) lastFlavor = intent.tags.join("/");
+            history.push(dish.dish);
+
+            let prefix = "为你推荐：";
+            if (intent.region) prefix = `按你提到的${intent.region}口味，为你推荐：`;
+            else if (lastFlavor) prefix = `延续你喜欢的${lastFlavor}口味，为你推荐：`;
+
+            const msg = addMessage("assistant", prefix);
+            msg.appendChild(buildDishCard(dish));
+        }
+
+        async function send() {
+            const text = msgInput.value.trim();
+            if (!text) return;
+
+            // 1. 违禁词拦截
+            const hit = checkBanned(text);
+            if (hit) {
+                addMessage("user", text);
+                addMessage("blocked", `⚠️ 消息包含违禁内容（${hit}），已被拦截，请更换表述后再试。`);
+                msgInput.value = "";
+                return;
+            }
+
+            addMessage("user", text);
+            msgInput.value = "";
+
+            const intent = parseIntent(text);
+
+            sendBtn.disabled = true;
+            setTimeout(() => {
+                if (intent.wantRecommend) {
+                    replyRecommend(intent);
+                } else {
+                    addMessage("assistant", "你好，我是点餐推荐智能体。可以告诉我你想吃辣一点、清淡一点，还是来碗汤、一份主食，我来为你推荐。");
+                }
+                sendBtn.disabled = false;
+            }, 400);
+        }
+
+        sendBtn.addEventListener("click", send);
+        msgInput.addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+
+        // 开场问候
+        addMessage("assistant", "你好！我是点餐推荐智能体，说说你想吃的口味或偏好，我来为你推荐合适的菜品。");
+    </script>
+</body>
+</html>

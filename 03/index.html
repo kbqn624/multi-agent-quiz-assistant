@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多智能体出题助手</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft Yahei", system-ui, sans-serif;
+        }
+        body {
+            background-color: #f4f7fa;
+            padding: 40px 20px;
+        }
+        .wrap {
+            max-width: 700px;
+            margin: 0 auto;
+            background: #fff;
+            border-radius: 16px;
+            box-shadow: 0 4px 18px rgba(0,0,0,0.07);
+            padding: 32px;
+        }
+        h1 {
+            text-align: center;
+            color: #222;
+            margin-bottom: 8px;
+            font-size: 24px;
+        }
+        .tip {
+            text-align: center;
+            color: #777;
+            margin-bottom: 28px;
+            font-size: 14px;
+        }
+        .input-row {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+        #topicInput {
+            flex: 1;
+            padding: 14px 16px;
+            border: 1px solid #d8dde6;
+            border-radius: 10px;
+            font-size: 15px;
+            outline: none;
+        }
+        #topicInput:focus {
+            border-color: #2563eb;
+        }
+        #genBtn {
+            padding: 14px 24px;
+            background: #2563eb;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size:15px;
+            transition: 0.2s;
+        }
+        #genBtn:disabled {
+            background:#94a3b8;
+            cursor:not-allowed;
+        }
+        .loading {
+            text-align:center;
+            color:#475569;
+            padding:16px;
+            display:none;
+        }
+        .result-box {
+            border:1px solid #e2e8f0;
+            border-radius:12px;
+            padding:24px;
+            display:none;
+        }
+        .question-title {
+            font-size:17px;
+            font-weight:600;
+            color:#1e293b;
+            margin-bottom:20px;
+            line-height:1.6;
+        }
+        .opt-item {
+            padding:12px 14px;
+            border:1px solid #e2e8f0;
+            border-radius:8px;
+            margin-bottom:10px;
+            font-size:15px;
+            cursor:default;
+        }
+        .opt-item.correct {
+            background-color:#dcfce7;
+            border-color:#22c55e;
+            color:#166534;
+        }
+        .error-box {
+            background:#fef2f2;
+            border:1px solid #fecdd3;
+            color:#dc2626;
+            padding:16px;
+            border-radius:10px;
+            display:none;
+        }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <h1>🍽️ 多智能体出题助手</h1>
+        <div class="tip">输入JS知识点主题，自动检索、出题、审核生成单选题</div>
+        <div class="input-row">
+            <input id="topicInput" placeholder="例如：闭包、Promise、let var const区别">
+            <button id="genBtn">生成题目</button>
+        </div>
+        <div class="loading" id="loading">⏳ 智能体正在检索、出题、审核，请稍候...</div>
+        <div class="error-box" id="errorBox"></div>
+        <div class="result-box" id="resultBox">
+            <div class="question-title" id="qTitle"></div>
+            <div id="optList"></div>
+        </div>
+    </div>
+
+    <script>
+        const topicInput = document.getElementById('topicInput');
+        const genBtn = document.getElementById('genBtn');
+        const loading = document.getElementById('loading');
+        const resultBox = document.getElementById('resultBox');
+        const errorBox = document.getElementById('errorBox');
+        const qTitle = document.getElementById('qTitle');
+        const optList = document.getElementById('optList');
+
+        genBtn.onclick = async () => {
+            const topic = topicInput.value.trim();
+            if (!topic) return;
+            // 重置UI
+            resultBox.style.display = 'none';
+            errorBox.style.display = 'none';
+            loading.style.display = 'block';
+            genBtn.disabled = true;
+            try {
+                // 调用后端接口，dev启动后服务会提供接口
+                const res = await fetch(`/api/generate?topic=${encodeURIComponent(topic)}`);
+                const data = await res.json();
+                loading.style.display = 'none';
+                genBtn.disabled = false;
+                if (data.error) {
+                    errorBox.innerText = "❌ " + data.error;
+                    errorBox.style.display = "block";
+                    return;
+                }
+                // 渲染题目
+                qTitle.innerText = data.question;
+                optList.innerHTML = '';
+                data.options.forEach((opt, idx) => {
+                    const div = document.createElement('div');
+                    div.className = 'opt-item';
+                    if (idx === data.answerIndex) div.classList.add('correct');
+                    div.innerText = `${String.fromCharCode(65+idx)}. ${opt}`;
+                    optList.appendChild(div);
+                })
+                resultBox.style.display = 'block';
+            } catch (err) {
+                loading.style.display = 'none';
+                genBtn.disabled = false;
+                errorBox.innerText = "❌ 请求失败，请确认后端服务已经启动 pnpm dev";
+                errorBox.style.display = "block";
+            }
+        }
+        topicInput.onkeydown = e => { if(e.key === 'Enter') genBtn.click() }
+    </script>
+</body>
+</html>
