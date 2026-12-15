@@ -1,0 +1,21 @@
+{
+  "name": "amap-weather",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20.19.0" },
+  "scripts": {
+    "build": "tsc",
+    "weather": "tsc && node dist/weather.js",
+    "compare": "tsc && node dist/compare_weather.js"
+  },
+  "dependencies": {
+    "@amap/amap-maps-mcp-server": "0.0.8",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "~5.9.3"
+  }
+}
